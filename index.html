@@ -522,9 +522,10 @@ function renderChrome(){
     <button id="tvF" class="${state.torsoView==='front'?'on':''}">نمای جلو</button>
     <button id="tvB" class="${state.torsoView==='back'?'on':''}">نمای پشت</button>
   </div>`;
-  document.getElementById('tvF').onclick = ()=>{ state.torsoView='front'; renderBody(); };
-  document.getElementById('tvB').onclick = ()=>{ state.torsoView='back'; renderBody(); };
-  /* selection chip */
+  if(!state.deep){
+    document.getElementById('tvF').onclick = ()=>{ state.torsoView='front'; renderBody(); };
+    document.getElementById('tvB').onclick = ()=>{ state.torsoView='back'; renderBody(); };
+  }  /* selection chip */
   const line = document.getElementById('selLine');
   if(state.sub){
     line.hidden = false;
