@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<!--
+  Prototype: ویژوال انتخاب قسمت بدن → پیشنهاد پزشک (پیشنهاد محصول جدید — خارج از Ledger فعلی)
+  Selection model (per Saeed): دو مرحله‌ای در همان تصویر — انتخاب ناحیه اصلی روی بدن کامل،
+  سپس همان تصویر به آن ناحیه زوم می‌شود و قسمت فرعی روی همان فیگور انتخاب می‌شود (تک‌انتخابی).
+  City comes from the user profile (no city step). Doctor ordering = همان ترتیب لیست فعلی تخصص/شهر.
+  Output is mixed per specialty: some → doctor list directly, some → via service (TODO: confirm mapping).
+  Specialty names come from the real list captured in the KB (panels/ledger/backoffice/menus-audit-2026-12-27.md);
+  ones NOT in the captured test list are marked ✱ (TODO: confirm with Saeed).
+  Single self-contained file. Open directly in a browser. No server needed.
+-->
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پروتوتایپ — پیدا کردن پزشک بر اساس قسمت بدن</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<style>
+  :root{
+    --teal:#0d9488; --teal-dark:#0f766e; --teal-light:#ccfbf1;
+    --ink:#0f172a; --muted:#64748b; --bg:#f1f5f9; --card:#ffffff; --line:#e2e8f0;
+    --amber:#f59e0b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{font-family:"Vazirmatn",Tahoma,sans-serif; background:var(--bg); color:var(--ink); min-height:100vh}
+  .wrap{max-width:960px; margin:0 auto; padding:24px 16px 64px}
+  header.app{display:flex; align-items:center; gap:12px; margin-bottom:20px}
+  .logo{width:42px;height:42px;border-radius:12px;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px}
+  header.app h1{font-size:18px}
+  header.app p{font-size:12px;color:var(--muted)}
+
+  /* stepper */
+  .steps{display:flex; gap:6px; margin-bottom:20px}
+  .step{flex:1; text-align:center; font-size:12px; color:var(--muted)}
+  .step .dot{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;margin:0 auto 6px;font-weight:700;transition:.2s}
+  .step.active .dot{background:var(--teal);border-color:var(--teal);color:#fff}
+  .step.done .dot{background:var(--teal-light);border-color:var(--teal);color:var(--teal-dark)}
+  .step.active{color:var(--teal-dark);font-weight:700}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+  h2.title{font-size:17px;margin-bottom:4px}
+  p.sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+
+  button{font-family:inherit;cursor:pointer}
+  .btn{border:none;border-radius:10px;padding:11px 22px;font-size:14px;font-weight:700;transition:.15s}
+  .btn-primary{background:var(--teal);color:#fff}
+  .btn-primary:hover{background:var(--teal-dark)}
+  .btn-primary:disabled{background:#cbd5e1;cursor:not-allowed}
+  .btn-ghost{background:#fff;color:var(--muted);border:1px solid var(--line)}
+  .btn-ghost:hover{color:var(--ink)}
+  .nav{display:flex;justify-content:space-between;margin-top:24px}
+
+  /* step 1: gender */
+  .gender-row{display:flex;gap:16px;justify-content:center}
+  .gender{flex:0 0 200px;border:2px solid var(--line);border-radius:16px;padding:22px 12px;text-align:center;background:#fff;transition:.15s}
+  .gender:hover{border-color:var(--teal)}
+  .gender.sel{border-color:var(--teal);background:var(--teal-light)}
+  .gender .ico{font-size:42px}
+  .gender .lbl{font-weight:700;margin-top:8px}
+
+  /* step 2: age */
+  .age-box{max-width:340px;margin:0 auto;text-align:center}
+  .age-box input{width:120px;font-size:40px;font-weight:800;text-align:center;border:2px solid var(--line);border-radius:14px;padding:8px;color:var(--ink)}
+  .age-box input:focus{outline:none;border-color:var(--teal)}
+  .age-hint{margin-top:10px;font-size:13px;color:var(--muted);min-height:20px}
+  .age-hint.tag{color:var(--teal-dark);font-weight:700}
+  .quick{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .quick button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 14px;font-size:12px;color:var(--muted)}
+  .quick button:hover{border-color:var(--teal);color:var(--teal-dark)}
+
+  /* step 3: body (in-place zoom) */
+  .body-stage{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+  .crumb{display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;margin-bottom:8px;min-height:30px}
+  .crumb .back{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 12px;font-size:12px;color:var(--muted)}
+  .crumb .back:hover{color:var(--teal-dark);border-color:var(--teal)}
+  .crumb .here{font-weight:700;color:var(--teal-dark)}
+  .crumb .sep{color:#cbd5e1}
+  .mini-toggle{display:inline-flex;background:#e2e8f0;border-radius:9px;padding:3px;margin-bottom:6px}
+  .mini-toggle button{border:none;background:transparent;border-radius:7px;padding:4px 16px;font-size:12px;color:var(--muted);font-weight:700}
+  .mini-toggle button.on{background:#fff;color:var(--teal-dark);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+  svg.body{width:min(300px,78vw);height:auto;transition:.25s}
+  svg .part{fill:#dbe4ee;stroke:#94a3b8;stroke-width:1.2;cursor:pointer;transition:.12s}
+  svg .part:hover{fill:#99e8de}
+  svg .part.sel{fill:var(--teal);stroke:var(--teal-dark)}
+  svg .part.limb{fill:none;stroke:#dbe4ee}
+  svg .part.limb:hover{stroke:#99e8de}
+  svg .part.limb.sel{stroke:var(--teal)}
+  svg .part.dim{opacity:.22;pointer-events:none}
+  svg .deco{fill:#c7d2e0;stroke:#8fa0b5;stroke-width:1;pointer-events:none}
+  svg .base{fill:#eef2f7;stroke:#cbd5e1;stroke-width:1}
+  svg text{font-size:9px;fill:#94a3b8;pointer-events:none}
+  svg .caption{font-size:10px;fill:#64748b}
+  .zoom-anim{animation:zin .28s ease}
+  @keyframes zin{from{opacity:.2;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
+  .extra-chips{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+  .extra-chips .t{font-size:12px;color:var(--muted);margin-bottom:8px}
+  .extra-chips button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 14px;font-size:12px;margin-left:6px;margin-bottom:6px}
+  .extra-chips button.on{background:var(--teal-light);border-color:var(--teal);color:var(--teal-dark);font-weight:700}
+  .sel-line{margin-top:12px;font-size:13px}
+  .sel-line .chip{display:inline-flex;align-items:center;gap:6px;background:var(--teal-light);color:var(--teal-dark);border-radius:20px;padding:5px 12px;font-size:13px;font-weight:700}
+  .hint{font-size:12px;color:var(--muted);margin-top:10px}
+
+  /* step 4: results */
+  .spec-card{border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .spec-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .spec-name{font-weight:800;font-size:15px}
+  .match-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .badge{background:#f1f5f9;color:#475569;border-radius:6px;padding:2px 8px;font-size:11px}
+  .badge.why{background:var(--teal-light);color:var(--teal-dark)}
+  .score{font-size:12px;color:var(--muted)}
+  .score b{color:var(--teal-dark)}
+  .docs{margin-top:12px;display:grid;gap:10px}
+  .doc{display:flex;align-items:center;gap:12px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  .avatar{width:44px;height:44px;border-radius:50%;background:var(--teal-light);color:var(--teal-dark);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0}
+  .doc .info{flex:1}
+  .doc .name{font-weight:700;font-size:14px}
+  .doc .meta{font-size:12px;color:var(--muted)}
+  .doc .meta .star{color:var(--amber)}
+  .doc .book{border:1px solid var(--teal);color:var(--teal-dark);background:#fff;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:700}
+  .doc .book:hover{background:var(--teal);color:#fff}
+  .whyline{font-size:12px;color:var(--muted);background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin-bottom:16px}
+  .restart{margin-top:20px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <div class="logo">🩺</div>
+    <div>
+      <h1>پیدا کردن پزشک مناسب</h1>
+      <p>پروتوتایپ — جنسیت و سن را انتخاب کنید، قسمت بدن را مشخص کنید و پزشک پیشنهادی بگیرید.</p>
+    </div>
+  </header>
+
+  <div class="steps">
+    <div class="step" id="st1"><div class="dot">۱</div>جنسیت</div>
+    <div class="step" id="st2"><div class="dot">۲</div>سن</div>
+    <div class="step" id="st3"><div class="dot">۳</div>قسمت بدن</div>
+    <div class="step" id="st4"><div class="dot">۴</div>پیشنهاد پزشک</div>
+  </div>
+
+  <!-- STEP 1: GENDER -->
+  <section class="card" id="s1">
+    <h2 class="title">جنسیت خود را انتخاب کنید</h2>
+    <p class="sub">برای نمایش صحیح شکل بدن و پیشنهاد تخصص‌های مرتبط (مثلاً زنان) لازم است.</p>
+    <div class="gender-row">
+      <button class="gender" data-g="male"><div class="ico">👨</div><div class="lbl">آقا</div></button>
+      <button class="gender" data-g="female"><div class="ico">👩</div><div class="lbl">خانم</div></button>
+    </div>
+    <div class="nav">
+      <span></span>
+      <button class="btn btn-primary" id="n1" disabled>مرحله بعد ←</button>
+    </div>
+  </section>
+
+  <!-- STEP 2: AGE -->
+  <section class="card" id="s2" hidden>
+    <h2 class="title">چند سال دارید؟</h2>
+    <p class="sub">سن در اولویت پیشنهادها اثر می‌گذارد (مثلاً کودکان → متخصص اطفال).</p>
+    <div class="age-box">
+      <input id="age" type="number" min="0" max="120" placeholder="—">
+      <div class="age-hint" id="ageHint">&nbsp;</div>
+      <div class="quick">
+        <button data-age="5">کودک (۵)</button>
+        <button data-age="25">جوان (۲۵)</button>
+        <button data-age="45">میان‌سال (۴۵)</button>
+        <button data-age="70">سالمند (۷۰)</button>
+      </div>
+    </div>
+    <div class="nav">
+      <button class="btn btn-ghost" id="b2">→ مرحله قبل</button>
+      <button class="btn btn-primary" id="n2" disabled>مرحله بعد ←</button>
+    </div>
+  </section>
+
+  <!-- STEP 3: BODY — select main on full body, then zoom in-place to pick sub -->
+  <section class="card" id="s3" hidden>
+    <h2 class="title">کدام قسمت بدن مشکل دارد؟</h2>
+    <p class="sub">روی ناحیه اصلی کلیک کنید — تصویر به همان ناحیه زوم می‌شود و قسمت دقیق را همان‌جا انتخاب می‌کنید.</p>
+    <div class="body-stage">
+      <div class="crumb" id="crumb"></div>
+      <div id="torsoToggle"></div>
+      <div id="svgHolder"></div>
+      <div class="sel-line" id="selLine" hidden>انتخاب شما: <span class="chip" id="selChip"></span></div>
+    </div>
+    <div class="extra-chips">
+      <div class="t">شکایت عمومی (اختیاری):</div>
+      <button data-extra="skin" id="exSkin">مشکل پوستی در کل بدن</button>
+      <button data-extra="general" id="exGen">خستگی و علائم عمومی</button>
+      <button data-extra="mental" id="exMental">استرس، اضطراب و خواب</button>
+      <button data-extra="infectious" id="exInf">تب و علائم عفونی</button>
+      <button data-extra="pain" id="exPain">درد مزمن در بدن</button>
+      <button data-extra="childGrowth" id="exChild">رشد و تغذیه کودک</button>
+    </div>
+    <div class="nav">
+      <button class="btn btn-ghost" id="b3">→ مرحله قبل</button>
+      <button class="btn btn-primary" id="n3" disabled>مشاهده پیشنهادها ←</button>
+    </div>
+  </section>
+
+  <!-- STEP 4: RESULTS -->
+  <section class="card" id="s4" hidden>
+    <h2 class="title">پیشنهاد پزشک برای شما</h2>
+    <p class="sub">بر اساس جنسیت، سن و قسمت انتخاب‌شده. ترتیب پزشکان همان ترتیب لیست فعلی سایت است.</p>
+    <div class="whyline" id="whyline"></div>
+    <div id="results"></div>
+    <div class="restart"><button class="btn btn-ghost" id="restart">↺ شروع دوباره</button></div>
+  </section>
+</div>
+
+<script>
+/* ============ state (single-select: main region → in-place zoom → sub region) ============ */
+const state = { gender:null, age:null, main:null, sub:null, torsoView:'front', extras:new Set() };
+
+/* ============ two-level anatomy ============ */
+const MAINS = [
+  {id:'head', fa:'سر و گردن', subs:[
+    {k:'head', fa:'سر و صورت'},
+    {k:'eye', fa:'چشم'},
+    {k:'earNose', fa:'گوش، بینی و گلو'},
+    {k:'mouth', fa:'دهان و دندان'},
+    {k:'neck', fa:'گردن'}
+  ]},
+  {id:'torso', fa:'تنه', subs:[
+    {k:'chest', fa:'قفسه سینه'},
+    {k:'abdomen', fa:'شکم'},
+    {k:'backUpper', fa:'بالاتنه (پشت)'},
+    {k:'backLower', fa:'کمر'}
+  ]},
+  {id:'arm', fa:'دست‌ها', subs:[
+    {k:'shoulder', fa:'شانه و بازو'},
+    {k:'hand', fa:'ساعد، دست و مچ دست'}
+  ]},
+  {id:'pelvis', fa:'لگن و تناسلی', subs:[
+    {k:'pelvis', fa:'استخوان لگن'},
+    {k:'groin', fa:'دستگاه ادراری / تناسلی'}
+  ]},
+  {id:'leg', fa:'پاها', subs:[
+    {k:'thigh', fa:'ران'},
+    {k:'knee', fa:'زانو'},
+    {k:'shin', fa:'ساق پا'},
+    {k:'foot', fa:'مچ و کف پا'}
+  ]}
+];
+const mainFa = id => MAINS.find(m=>m.id===id).fa;
+const subFa  = (mid,k) => MAINS.find(m=>m.id===mid).subs.find(s=>s.k===k).fa;
+
+/* ============ mapping: body part → specialties ============ */
+/* specialty names are taken from the real specialty list captured in the KB
+   (panels/ledger/backoffice/menus-audit-2026-12-27.md — /specialities dropdown).
+   Some core specialties (مغز و اعصاب، داخلی، قلب، گوش حلق بینی، اطفال، زنان، اورولوژی، دندان‌پزشکی)
+   were NOT present in the captured test list — marked with ✱ — still TODO: confirm with Saeed. */
+const MAP = {
+  head:      ['مغز و اعصاب (نورولوژی) ✱','پزشکی - پوست، مو و زیبایی','بیهوشی - درد'],
+  eye:       ['پزشکی - چشم پزشکی','چشم پزشکی - قرنیه و خارج چشمی'],
+  earNose:   ['گوش، حلق و بینی ✱','گوش، حلق و بینی ✱ (حساسیت و آلرژی)'],
+  mouth:     ['دندان‌پزشکی - عمومی ✱'],
+  neck:      ['گوش، حلق و بینی ✱ (گره تیروئید)','ارتوپدی - جراحی دیسک و ستون فقرات','مغز و اعصاب (نورولوژی) ✱'],
+  shoulder:  ['ارتوپدی - جراحی شانه و آرنج','پزشکی - پزشکی ورزشی'],
+  hand:      ['ارتوپدی - جراحی دست و اعصاب محیطی (میکروسرجری)','مغز و اعصاب (نورولوژی) ✱','پزشکی - پوست، مو و زیبایی'],
+  chest:     ['پزشکی - قلب و عروق ✱','پزشکی - داخلی (ریه) ✱','جراحی عمومی - جراحی پلاستیک، ترمیمی و سوختگی'],
+  abdomen:   ['پزشکی - داخلی (گوارش و کبد) ✱','جراحی عمومی','پزشکی - داخلی (کلیه و مجاری) ✱'],
+  backUpper: ['ارتوپدی - جراحی دیسک و ستون فقرات','پزشکی - پزشکی ورزشی','پزشکی ورزشی - اینترونشن غیر جراحی ستون فقرات'],
+  backLower: ['ارتوپدی - جراحی دیسک و ستون فقرات','پزشکی ورزشی - اینترونشن غیر جراحی ستون فقرات','پیراپزشکی - فیزیوتراپی ✱'],
+  pelvis:    ['ارتوپدی - جراحی لگن و ران'],
+  groin:     ['اورولوژی ✱','جراحی عمومی - جراحی پلاستیک، ترمیمی و سوختگی'],
+  thigh:     ['ارتوپدی - جراحی لگن و ران','پزشکی - پزشکی ورزشی'],
+  knee:      ['ارتوپدی - جراحی زانو','پزشکی - پزشکی ورزشی'],
+  shin:      ['ارتوپدی - جراحی پا و مچ پا','پیراپزشکی - فیزیوتراپی ✱'],
+  foot:      ['ارتوپدی - جراحی پا و مچ پا','پزشکی - پوست، مو و زیبایی (ناخن و پوست پا)']
+};
+const EXTRA_MAP = {
+  skin:       ['پزشکی - پوست، مو و زیبایی'],
+  general:    ['پزشکی - داخلی (عمومی) ✱','پزشکی - داخلی (خون) ✱'],
+  mental:     ['پزشکی - اعصاب و روان (روانپزشکی)'],
+  infectious: ['پزشکی - بیماری های عفونی و گرمسیری'],
+  pain:       ['بیهوشی - درد'],
+  childGrowth:['پزشکی - اطفال ✱']
+};
+const EXTRA_FA = {
+  skin:'مشکل پوستی کل بدن', general:'خستگی و علائم عمومی',
+  mental:'استرس، اضطراب و خواب', infectious:'تب و علائم عفونی',
+  pain:'درد مزمن در بدن', childGrowth:'رشد و تغذیه کودک'
+};
+
+/* ============ age logic (ASSUMED) ============ */
+function ageBoost(spec){
+  const a = state.age;
+  if(a==null) return 0;
+  if(a<14 && (spec.includes('اطفال'))) return 5;
+  if(a<14 && spec.startsWith('ارتوپدی')) return 2; // جراحی استخوان و مفاصل کودکان
+  if(a>=60 && (spec.includes('قلب')||spec.includes('داخلی'))) return 3;
+  if(a>=60 && spec.includes('فیزیوتراپی')) return 1;
+  return 0;
+}
+
+/* ============ mock doctors (fictional — no real data) ============ */
+const DOCTORS = {
+  'مغز و اعصاب (نورولوژی)':[['سارا محمدی','فوق تخصص سردرد و ام‌اس',4.9,14],['رضا کریمی','متخصص مغز و اعصاب',4.6,9]],
+  'پزشکی - داخلی':[['امیر حسینی','متخصص داخلی',4.7,12],['مریم صادقی','متخصص داخلی',4.5,7]],
+  'پزشکی - داخلی (ریه)':[['بابک نادری','متخصص ریه',4.8,11],['لیلا افشار','متخصص داخلی (ریه)',4.5,8]],
+  'پزشکی - داخلی (گوارش و کبد)':[['حسین رحیمی','متخصص گوارش و کبد',4.9,16],['نگار توکلی','متخصص داخلی (گوارش)',4.6,10]],
+  'پزشکی - داخلی (عمومی)':[['علی صالحی','پزشک عمومی',4.4,5],['شیما قاسمی','متخصص داخلی (عمومی)',4.6,9]],
+  'پزشکی - داخلی (خون)':[['فرهاد اکبری','متخصص خون و انکولوژی',4.7,13]],
+  'پزشکی - قلب و عروق':[['مهدی رستمی','فوق تخصص قلب',4.9,18],['زهرا موسوی','متخصص قلب و عروق',4.7,11]],
+  'پزشکی - پوست، مو و زیبایی':[['آرزو شریفی','متخصص پوست، مو و زیبایی',4.8,10],['کاوه دادگر','متخصص پوست',4.5,6]],
+  'گوش، حلق و بینی':[['سعید جلالی','متخصص گوش، حلق و بینی',4.6,12],['نازنین آریا','متخصص گوش، حلق و بینی',4.5,7]],
+  'گوش، حلق و بینی (حساسیت و آلرژی)':[['بهنام رایانی','متخصص گوش، حلق و بینی - آلرژی',4.6,9]],
+  'گوش، حلق و بینی (گره تیروئید)':[['محبوبه صمدی','جراح تیروئید و گردن',4.7,11]],
+  'چشم پزشکی':[['نیلوفر پارسا','متخصص چشم‌پزشکی',4.8,11],['سینا رخشان','متخصص چشم‌پزشکی',4.6,8]],
+  'چشم پزشکی - قرنیه و خارج چشمی':[['کیان مهرآرا','فوق تخصص قرنیه',4.7,10]],
+  'دندان‌پزشکی - عمومی':[['الهام نیک‌نام','دندان‌پزشک عمومی',4.7,7],['شهرام دانش','دندان‌پزشک عمومی',4.5,5]],
+  'اورولوژی':[['فرید عزتی','متخصص اورولوژی',4.8,14],['رعنا سپهری','متخصص اورولوژی',4.5,9]],
+  'پزشکی - داخلی (کلیه و مجاری)':[['وحید اشرفی','متخصص کلیه',4.7,12]],
+  'پزشکی - اعصاب و روان (روانپزشکی)':[['گیسو رهنما','متخصص اعصاب و روان',4.8,13],['بهرام صلح‌جو','متخصص اعصاب و روان',4.6,10]],
+  'پزشکی - بیماری های عفونی و گرمسیری':[['زینب معتمدی','متخصص عفونی',4.7,11]],
+  'بیهوشی - درد':[['کاوه ثابتی','متخصص درد',4.7,12]],
+  'ارتوپدی - جراحی دیسک و ستون فقرات':[['ناصر بهرامی','متخصص ارتوپدی - دیسک و ستون فقرات',4.9,15],['هدی نیک‌پور','متخصص ارتوپدی - ستون فقرات',4.6,9]],
+  'ارتوپدی - جراحی شانه و آرنج':[['کامران زند','متخصص ارتوپدی - شانه و آرنج',4.7,11]],
+  'ارتوپدی - جراحی دست و اعصاب محیطی (میکروسرجری)':[['پویا سعیدی','متخصص ارتوپدی - جراحی دست',4.8,12]],
+  'ارتوپدی - جراحی لگن و ران':[['جمشید وفایی','متخصص ارتوپدی - لگن و ران',4.7,14]],
+  'ارتوپدی - جراحی زانو':[['مهسا آذری','متخصص ارتوپدی - جراحی زانو',4.8,10],['بیژن ملکی','متخصص ارتوپدی - جراحی زانو',4.5,8]],
+  'ارتوپدی - جراحی پا و مچ پا':[['آرش کمالی','متخصص ارتوپدی - پا و مچ پا',4.6,9]],
+  'ارتوپدی - جراحی استخوان و مفاصل کودکان':[['سمیرا فرهادی','متخصص ارتوپدی کودکان',4.8,12]],
+  'پزشکی - پزشکی ورزشی':[['بابک مقدم','متخصص پزشکی ورزشی',4.5,8]],
+  'پیراپزشکی - فیزیوتراپی':[['مرجان رضایی','فیزیوتراپیست',4.7,10],['حامد شجاع','فیزیوتراپیست',4.4,6]],
+  'پزشکی - اطفال':[['فاطمه یوسفی','متخصص اطفال',4.9,15],['محسن براتی','متخصص اطفال',4.6,9]],
+  'پزشکی - زنان و زایمان':[['الهه کاویانی','متخصص زنان و زایمان',4.8,13],['داریوش عابد','متخصص زنان و زایمان',4.5,10]]
+};
+
+/* ============ full-body geometry (one shared coordinate system) ============ */
+/* Shapes carry: main region id (overview) and — in zoom — their sub key via data-part. */
+const GEO = {
+  head:  (F)=>`
+    <ellipse class="part" data-main="head" cx="100" cy="34" rx="19" ry="23"/>
+    ${F?`<path class="part" data-main="head" d="M81 32 Q83 8 100 8 Q117 8 119 32 Q119 16 100 16 Q81 16 81 32Z" style="fill:#c9a227"/>`:''}`,
+  eye:   ()=>`
+    <circle class="part zonly" data-part="eye" data-fa="چشم" cx="93" cy="31" r="3.5"/>
+    <circle class="part zonly" data-part="eye" data-fa="چشم" cx="107" cy="31" r="3.5"/>`,
+  earNose: ()=>`
+    <path class="part zonly" data-part="earNose" data-fa="گوش، بینی و گلو" d="M97 38 Q100 44 96.5 46 Q100 48.5 103.5 46 Q100 44 103 38Z"/>`,
+  mouth: ()=>`
+    <ellipse class="part zonly" data-part="mouth" data-fa="دهان و دندان" cx="100" cy="52" rx="5.5" ry="3"/>`,
+  neck:  ()=>`
+    <rect class="part" data-main="head" data-part="neck" x="94" y="57" width="12" height="13" rx="4"/>`,
+  chest: ()=>`
+    <path class="part" data-main="torso" data-part="chest" d="M80 70 L120 70 Q128 72 127 96 L126 138 L74 138 L73 96 Q72 72 80 70Z"/>`,
+  abdomen: ()=>`
+    <path class="part" data-main="torso" data-part="abdomen" d="M75 138 L125 138 L123 184 L77 184Z"/>`,
+  backUpper: ()=>`
+    <path class="part" data-main="torso" data-part="backUpper" d="M80 70 L120 70 Q128 72 127 96 L126 138 L74 138 L73 96 Q72 72 80 70Z"/>`,
+  backLower: ()=>`
+    <path class="part" data-main="torso" data-part="backLower" d="M75 138 L125 138 L123 184 L77 184Z"/>`,
+  /* back-view decorations: shoulder blades + spine (only visible in نمای پشت) */
+  backDeco: ()=>`
+    <ellipse class="deco" cx="88" cy="100" rx="7" ry="11"/>
+    <ellipse class="deco" cx="112" cy="100" rx="7" ry="11"/>
+    <line class="deco" x1="100" y1="142" x2="100" y2="184" style="stroke-dasharray:4 3"/>`,
+  /* back of the head: no face — hair from behind (long hair for female) */
+  headBack: (F)=>`
+    <ellipse class="part" data-main="head" cx="100" cy="34" rx="19" ry="23"/>
+    ${F?`<path class="deco" d="M81 30 Q81 8 100 8 Q119 8 119 30 L120 78 Q114 66 108 70 L92 70 Q86 66 80 78Z"/>`
+       :`<path class="deco" d="M81 34 Q81 8 100 8 Q119 8 119 34 Q119 20 100 20 Q81 20 81 34Z"/>`}`,
+  armL:  ()=>`
+    <line class="part limb" data-main="arm" data-part="shoulder" x1="79" y1="78" x2="62" y2="150" style="stroke-width:15" stroke-linecap="round"/>
+    <line class="part limb" data-main="arm" data-part="shoulder" x1="62" y1="153" x2="64" y2="208" style="stroke-width:12" stroke-linecap="round"/>
+    <circle class="part" data-main="arm" data-part="hand" cx="65" cy="222" r="9"/>`,
+  armR:  ()=>`
+    <line class="part limb" data-main="arm" data-part="shoulder" x1="121" y1="78" x2="138" y2="150" style="stroke-width:15" stroke-linecap="round"/>
+    <line class="part limb" data-main="arm" data-part="shoulder" x1="138" y1="153" x2="136" y2="208" style="stroke-width:12" stroke-linecap="round"/>
+    <circle class="part" data-main="arm" data-part="hand" cx="135" cy="222" r="9"/>`,
+  pelvis: ()=>`
+    <path class="part" data-main="pelvis" data-part="pelvis" d="M77 184 L123 184 Q123 208 112 216 L88 216 Q77 208 77 184Z"/>`,
+  groin: ()=>`
+    <path class="part zonly" data-part="groin" data-fa="دستگاه ادراری / تناسلی" d="M93 216 L107 216 Q107 227 100 229 Q93 227 93 216Z"/>`,
+  /* back view of pelvis: two buttock curves */
+  pelvisBackDeco: ()=>`
+    <ellipse class="deco" cx="90" cy="202" rx="9" ry="7"/>
+    <ellipse class="deco" cx="110" cy="202" rx="9" ry="7"/>`,
+  legL:  ()=>`
+    <line class="part limb" data-main="leg" data-part="thigh" x1="93" y1="218" x2="89" y2="298" style="stroke-width:21" stroke-linecap="round"/>
+    <circle class="part" data-main="leg" data-part="knee" cx="89" cy="310" r="9.5"/>
+    <line class="part limb" data-main="leg" data-part="shin" x1="89" y1="317" x2="87" y2="390" style="stroke-width:14" stroke-linecap="round"/>
+    <ellipse class="part" data-main="leg" data-part="foot" cx="85" cy="412" rx="10" ry="17"/>`,
+  legR:  ()=>`
+    <line class="part limb" data-main="leg" data-part="thigh" x1="107" y1="218" x2="111" y2="298" style="stroke-width:21" stroke-linecap="round"/>
+    <circle class="part" data-main="leg" data-part="knee" cx="111" cy="310" r="9.5"/>
+    <line class="part limb" data-main="leg" data-part="shin" x1="111" y1="317" x2="113" y2="390" style="stroke-width:14" stroke-linecap="round"/>
+    <ellipse class="part" data-main="leg" data-part="foot" cx="115" cy="412" rx="10" ry="17"/>`
+};
+
+/* viewBox per main region for the in-place zoom (same coordinate system) */
+const ZOOM_BOX = {
+  head:   '60 -8 80 104',
+  torso:  '52 58 96 140',
+  arm:    '36 60 128 180',
+  pelvis: '56 172 88 72',
+  leg:    '60 200 80 236'
+};
+
+function bodySVG(){
+  const F = state.gender==='female';
+  const back = state.torsoView==='back'; // نمای پشت / جلو (سراسری)
+  if(!state.main){
+    /* overview: only main regions are clickable */
+    return `
+<svg class="body" viewBox="0 0 200 470" xmlns="http://www.w3.org/2000/svg">
+  <ellipse class="base" cx="100" cy="448" rx="40" ry="7"/>
+  ${back?GEO.headBack(F):GEO.head(F)}
+  ${back?GEO.backUpper()+GEO.backLower()+GEO.backDeco():GEO.chest()+GEO.abdomen()}
+  ${GEO.armL()}${GEO.armR()}
+  ${GEO.pelvis()}${back?GEO.pelvisBackDeco():''}
+  ${GEO.legL()}${GEO.legR()}
+  <text class="caption" x="100" y="444" text-anchor="middle">${back?'نمای پشت':'نمای روبرو'} — روی ناحیه اصلی کلیک کنید تا بزرگ شود</text>
+</svg>`;
+  }
+  /* zoomed view of the selected main region, same figure, focused viewBox */
+  const dim = m => state.main===m ? '' : 'dim';
+  let inner = `<ellipse class="base" cx="100" cy="448" rx="40" ry="7"/>`;
+  const put = (m, frag) => { // add dim class when fragment belongs to another main
+    return frag.replace(/class="part(?! dim)/g, `class="part ${m!==state.main?'dim':''}`);
+  };
+  inner += back ? put('head', GEO.headBack(F)) : put('head', GEO.head(F));
+  if(state.main==='head' && !back){ inner += GEO.eye() + GEO.earNose() + GEO.mouth(); }
+  inner += put('head',   GEO.neck());
+  const torsoFront = state.torsoView==='front';
+  if(state.main==='torso'){
+    inner += torsoFront ? GEO.chest()+GEO.abdomen() : GEO.backUpper()+GEO.backLower()+GEO.backDeco();
+  } else {
+    inner += put('torso', torsoFront ? GEO.chest()+GEO.abdomen() : GEO.backUpper()+GEO.backLower()+GEO.backDeco());
+  }
+  inner += put('arm', GEO.armL() + GEO.armR());
+  inner += put('pelvis', GEO.pelvis());
+  if(back) inner += GEO.pelvisBackDeco();
+  if(state.main==='pelvis' && !back) inner += GEO.groin();
+  inner += put('leg', GEO.legL() + GEO.legR());
+  const caption = {
+    head:'قسمت دقیق سر و گردن را انتخاب کنید',
+    torso:'قسمت دقیق تنه را انتخاب کنید',
+    arm:'قسمت دقیق دست را انتخاب کنید',
+    pelvis:'قسمت دقیق لگن را انتخاب کنید',
+    leg:'قسمت دقیق پا را انتخاب کنید'
+  }[state.main];
+  return `
+<svg class="body zoom-anim" viewBox="${ZOOM_BOX[state.main]}" xmlns="http://www.w3.org/2000/svg">
+  ${inner}
+  <text class="caption" x="100" y="444" text-anchor="middle">${caption}</text>
+</svg>`;
+}
+
+/* ============ step-3 rendering ============ */
+function renderBody(){
+  document.getElementById('svgHolder').innerHTML = bodySVG();
+  document.querySelectorAll('#svgHolder .part').forEach(el=>{
+    const isMain = el.dataset.main;
+    if(isMain && state.main===isMain) el.classList.add('sel');
+    if(state.sub && el.dataset.part===state.sub && el.dataset.main===state.main) el.classList.add('sel');
+    el.addEventListener('click',()=>{
+      if(!state.main){
+        /* overview → pick a main region */
+        if(!isMain) return;
+        state.main = isMain; state.sub = null;
+        if(state.main!=='torso') state.torsoView='front';
+      } else if(el.dataset.part){
+        /* zoom → pick the exact sub-part (elements of other mains are dimmed) */
+        state.sub = el.dataset.part;
+      }
+      renderBody(); renderChrome();
+    });
+  });
+  renderChrome();
+}
+
+function renderChrome(){
+  /* breadcrumb */
+  const crumb = document.getElementById('crumb');
+  if(!state.main){
+    crumb.innerHTML = '<span style="font-size:12px;color:var(--muted)">مرحله ۱ از ۲ — انتخاب ناحیه اصلی</span>';
+  } else {
+    crumb.innerHTML = `
+      <button class="back" id="crumbBack">→ کل بدن</button>
+      <span class="here">${mainFa(state.main)}</span>
+      ${state.sub?`<span class="sep">←</span><span class="here">${subFa(state.main,state.sub)}</span>`:''}
+      <span style="font-size:11px;color:var(--muted)">| مرحله ۲ از ۲ — انتخاب قسمت دقیق</span>`;
+    document.getElementById('crumbBack').onclick = ()=>{ state.main=null; state.sub=null; renderBody(); };
+  }
+  /* front/back toggle — the whole figure switches between جلو and پشت */
+  const tt = document.getElementById('torsoToggle');
+  tt.innerHTML = `<div class="mini-toggle">
+    <button id="tvF" class="${state.torsoView==='front'?'on':''}">نمای جلو</button>
+    <button id="tvB" class="${state.torsoView==='back'?'on':''}">نمای پشت</button>
+  </div>`;
+  document.getElementById('tvF').onclick = ()=>{ state.torsoView='front'; renderBody(); };
+  document.getElementById('tvB').onclick = ()=>{ state.torsoView='back'; renderBody(); };
+  /* selection chip */
+  const line = document.getElementById('selLine');
+  if(state.sub){
+    line.hidden = false;
+    document.getElementById('selChip').innerHTML = `${mainFa(state.main)} ← ${subFa(state.main,state.sub)}`;
+  } else line.hidden = true;
+  updateN3();
+}
+
+function syncExtras(){
+  document.querySelectorAll('[data-extra]').forEach(b=>b.classList.toggle('on', state.extras.has(b.dataset.extra)));
+}
+function updateN3(){ document.getElementById('n3').disabled = !state.sub; }
+
+/* ============ recommendation engine (prototype logic) ============ */
+function recommend(){
+  const score = {}, reasons = {};
+  const add=(spec0,w,why)=>{
+    const spec = spec0.replace(' ✱',''); // ✱ = not in the captured test specialty list
+    score[spec]=(score[spec]||0)+w;
+    (reasons[spec]=reasons[spec]||[]).push(why);
+  };
+  if(state.sub){
+    const why = `${subFa(state.main,state.sub)}`;
+    MAP[state.sub].forEach((s,i)=> add(s, i===0?4:2, why));
+  }
+  state.extras.forEach(k=>{
+    const fa = EXTRA_FA[k];
+    EXTRA_MAP[k].forEach((s,i)=> add(s, i===0?3:1.5, fa));
+  });
+  Object.keys(score).forEach(s=>{
+    const b = ageBoost(s);
+    if(b) { score[s]+=b; reasons[s].push(state.age<14?'سن کودک':state.age>=60?'سن بالا':'سن'); }
+  });
+  // gender-specific
+  if(state.sub==='groin' && state.gender==='female') add('پزشکی - زنان و زایمان', 4, 'دستگاه تناسلی (بانوان)');
+  if(state.sub==='groin' && state.gender==='male')   add('اورولوژی', 2, 'دستگاه ادراری (آقایان)');
+  if(state.sub==='pelvis' && state.gender==='female')add('پزشکی - زنان و زایمان', 3, 'لگن (بانوان)');
+  // child fallback
+  if(state.age!=null && state.age<14 && Object.keys(score).length) add('پزشکی - اطفال', 2, 'بیمار کودک است');
+  return Object.entries(score).sort((a,b)=>b[1]-a[1])
+    .map(([spec,sc])=>({spec, score:sc, reasons:[...new Set(reasons[spec])], doctors:DOCTORS[spec]||[]}));
+}
+
+function renderResults(){
+  const list = recommend();
+  const g = state.gender==='female'?'خانم':'آقا';
+  const selTxt = state.sub ? `${mainFa(state.main)} ← ${subFa(state.main,state.sub)}` : '—';
+  const exTxt = state.extras.size? ' + '+[...state.extras].map(x=>EXTRA_FA[x]).join('، ') : '';
+  document.getElementById('whyline').innerHTML = `🧩 پرونده: ${g}، ${state.age} ساله — قسمت انتخابی: ${selTxt}${exTxt}`;
+  const box = document.getElementById('results');
+  if(!list.length){ box.innerHTML='<p class="sub">چیزی انتخاب نشده است.</p>'; return; }
+  box.innerHTML = list.map((r,i)=>`
+    <div class="spec-card">
+      <div class="spec-head">
+        <div>
+          <div class="spec-name">${i+1}. ${r.spec}</div>
+          <div class="match-badges">${r.reasons.map(x=>`<span class="badge why">${x}</span>`).join('')}</div>
+        </div>
+        <div class="score">امتیاز تطابق: <b>${Math.round(Math.min(r.score/(r.score+3)*100, 98))}%</b></div>
+      </div>
+      ${r.doctors.length?`<div class="docs">${r.doctors.map(d=>`
+        <div class="doc">
+          <div class="avatar">${d[0][0]}</div>
+          <div class="info">
+            <div class="name">دکتر ${d[0]}</div>
+            <div class="meta">${d[1]} · <span class="star">★ ${d[2]}</span> · ${d[3]} سال سابقه</div>
+          </div>
+          <button class="book">دریافت نوبت</button>
+        </div>`).join('')}</div>`:'<div class="docs"><span style="font-size:12px;color:var(--muted)">پزشکی برای این تخصص در دیتای پروتوتایپ ثبت نشده.</span></div>'}
+    </div>`).join('');
+  box.querySelectorAll('.book').forEach(b=>b.onclick=()=>alert('پروتوتایپ: بسته به تخصص، یا به لیست پزشکان تخصص می‌رود یا به صفحه خدمت مرتبط'));
+}
+
+/* ============ wizard ============ */
+const $ = id=>document.getElementById(id);
+const cards=['s1','s2','s3','s4'];
+function go(i){
+  cards.forEach((c,idx)=>{ $(c).hidden = idx!==i; });
+  [1,2,3,4].forEach(n=>{ $('st'+n).className = 'step'+(n-1===i?' active': n-1<i?' done':''); });
+  if(i===2) renderBody();
+  if(i===3) renderResults();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* step 1 */
+document.querySelectorAll('.gender').forEach(b=>b.onclick=()=>{
+  state.gender=b.dataset.g;
+  document.querySelectorAll('.gender').forEach(x=>x.classList.toggle('sel',x===b));
+  $('n1').disabled=false;
+});
+$('n1').onclick=()=>go(1);
+
+/* step 2 */
+const ageInput=$('age');
+function ageTag(a){
+  const h=$('ageHint');
+  if(a===''||a==null){h.className='age-hint';h.innerHTML='&nbsp;';}
+  else if(a<14){h.className='age-hint tag';h.textContent='🧒 بیمار کودک است — اطفال در اولویت پیشنهاد';}
+  else if(a>=60){h.className='age-hint tag';h.textContent='🧓 سالمند — قلب، داخلی و فیزیوتراپی تقویت می‌شوند';}
+  else {h.className='age-hint';h.textContent='بازه سنی بزرگسال';}
+  $('n2').disabled = !(a!=='' && +a>=0 && +a<=120);
+}
+ageInput.addEventListener('input',()=>{state.age=ageInput.value; ageTag(ageInput.value);});
+document.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{
+  ageInput.value=b.dataset.age; state.age=b.dataset.age; ageTag(b.dataset.age);
+});
+$('n2').onclick=()=>go(2);
+$('b2').onclick=()=>go(0);
+
+/* step 3 */
+document.querySelectorAll('[data-extra]').forEach(b=>b.onclick=()=>{
+  state.extras.has(b.dataset.extra)?state.extras.delete(b.dataset.extra):state.extras.add(b.dataset.extra);
+  syncExtras();
+});
+$('n3').onclick=()=>go(3);
+$('b3').onclick=()=>go(1);
+
+/* step 4 */
+$('restart').onclick=()=>{
+  state.gender=null; state.age=null; state.main=null; state.sub=null; state.torsoView='front'; state.extras.clear();
+  document.querySelectorAll('.gender').forEach(x=>x.classList.remove('sel'));
+  $('n1').disabled=true; ageInput.value=''; ageTag(''); syncExtras();
+  go(0);
+};
+
+go(0);
+</script>
+</body>
+</html>
