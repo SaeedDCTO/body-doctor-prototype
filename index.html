@@ -85,6 +85,8 @@
   svg .part.limb{fill:none;stroke:#dbe4ee}
   svg .part.limb:hover{stroke:#99e8de}
   svg .part.limb.sel{stroke:var(--teal)}
+  svg .part.picked{fill:var(--amber);stroke:#b45309}
+  svg .part.limb.picked{fill:none;stroke:var(--amber)}
   svg .part.dim{opacity:.22;pointer-events:none}
   svg .deco{fill:#c7d2e0;stroke:#8fa0b5;stroke-width:1;pointer-events:none}
   svg .base{fill:#eef2f7;stroke:#cbd5e1;stroke-width:1}
@@ -479,8 +481,8 @@ function renderBody(){
   document.getElementById('svgHolder').innerHTML = bodySVG();
   document.querySelectorAll('#svgHolder .part').forEach(el=>{
     const isMain = el.dataset.main;
-    if(isMain && state.main===isMain) el.classList.add('sel');
-    if(state.sub && el.dataset.part===state.sub && el.dataset.main===state.main) el.classList.add('sel');
+    /* در نمای زوم، فقط زیرناحیه انتخاب‌شده رنگ می‌گیرد (نارنجی)، نه کل ناحیه اصلی */
+    if(state.main && el.dataset.part===state.sub) el.classList.add('picked');
     el.addEventListener('click',()=>{
       if(!state.main){
         /* overview → pick a main region */
