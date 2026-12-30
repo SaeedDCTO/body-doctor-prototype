@@ -92,10 +92,12 @@
   svg .caption{font-size:10px;fill:#64748b}
   .zoom-anim{animation:zin .28s ease}
   @keyframes zin{from{opacity:.2;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
-  .extra-chips{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
-  .extra-chips .t{font-size:12px;color:var(--muted);margin-bottom:8px}
-  .extra-chips button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 14px;font-size:12px;margin-left:6px;margin-bottom:6px}
-  .extra-chips button.on{background:var(--teal-light);border-color:var(--teal);color:var(--teal-dark);font-weight:700}
+  .extras-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:16px}
+  .extras-panel .t{font-size:13px;font-weight:700;color:var(--teal-dark);margin-bottom:10px}
+  .extras-panel .t small{font-weight:400;color:var(--muted)}
+  .extras-panel button{border:1px solid var(--line);background:#f8fafc;border-radius:22px;padding:9px 18px;font-size:13px;margin:0 0 8px 8px;transition:.15s}
+  .extras-panel button:hover{border-color:var(--teal);background:#fff}
+  .extras-panel button.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
   .sel-line{margin-top:12px;font-size:13px}
   .sel-line .chip{display:inline-flex;align-items:center;gap:6px;background:var(--teal-light);color:var(--teal-dark);border-radius:20px;padding:5px 12px;font-size:13px;font-weight:700}
   .hint{font-size:12px;color:var(--muted);margin-top:10px}
@@ -183,14 +185,14 @@
       <div id="svgHolder"></div>
       <div class="sel-line" id="selLine" hidden>انتخاب شما: <span class="chip" id="selChip"></span></div>
     </div>
-    <div class="extra-chips">
-      <div class="t">شکایت عمومی (اختیاری):</div>
-      <button data-extra="skin" id="exSkin">مشکل پوستی در کل بدن</button>
-      <button data-extra="general" id="exGen">خستگی و علائم عمومی</button>
-      <button data-extra="mental" id="exMental">استرس، اضطراب و خواب</button>
-      <button data-extra="infectious" id="exInf">تب و علائم عفونی</button>
-      <button data-extra="pain" id="exPain">درد مزمن در بدن</button>
-      <button data-extra="childGrowth" id="exChild">رشد و تغذیه کودک</button>
+    <div class="extras-panel">
+      <div class="t">شکایت عمومی دارید؟ <small>(اختیاری — جدا از قسمت بدن)</small></div>
+      <button data-extra="skin" id="exSkin">✨ مشکل پوستی در کل بدن</button>
+      <button data-extra="general" id="exGen">😴 خستگی و علائم عمومی</button>
+      <button data-extra="mental" id="exMental">🧠 استرس، اضطراب و خواب</button>
+      <button data-extra="infectious" id="exInf">🤒 تب و علائم عفونی</button>
+      <button data-extra="pain" id="exPain">💢 درد مزمن در بدن</button>
+      <button data-extra="childGrowth" id="exChild">🍼 رشد و تغذیه کودک</button>
     </div>
     <div class="nav">
       <button class="btn btn-ghost" id="b3">→ مرحله قبل</button>
@@ -210,7 +212,10 @@
 
 <script>
 /* ============ state (single-select: main region → in-place zoom → sub region) ============ */
-const state = { gender:null, age:null, main:null, sub:null, torsoView:'front', extras:new Set() };
+const state = { gender:null, age:null, main:null, sub:null, deep:false, torsoView:'front', extras:new Set() };
+
+/* subs that get an extra close-up visual level after selection */
+const SUB_DEEP = ['eye'];
 
 /* ============ two-level anatomy ============ */
 const MAINS = [
@@ -401,6 +406,27 @@ const ZOOM_BOX = {
 function bodySVG(){
   const F = state.gender==='female';
   const back = state.torsoView==='back'; // نمای پشت / جلو (سراسری)
+
+  /* level-3 close-up (e.g. eye): deep zoom + selected color */
+  if(state.main && state.sub && state.deep && state.sub==='eye'){
+    const sel = state.sub==='eye' ? 'sel' : '';
+    return `
+<svg class="body zoom-anim" viewBox="0 0 220 150" xmlns="http://www.w3.org/2000/svg">
+  <path class="deco" d="M28 34 Q70 8 112 34"/>
+  <path class="deco" d="M118 34 Q160 8 202 34"/>
+  <ellipse class="part ${sel}" data-part="eye" data-fa="چشم (نمای نزدیک)" cx="70" cy="72" rx="36" ry="24"/>
+  <circle class="deco" cx="70" cy="72" r="15" style="fill:#94a3b8"/>
+  <circle cx="70" cy="72" r="7" style="fill:#0f172a;pointer-events:none"/>
+  <circle cx="66" cy="67" r="2.5" style="fill:#fff;pointer-events:none"/>
+  <ellipse class="part ${sel}" data-part="eye" data-fa="چشم (نمای نزدیک)" cx="158" cy="72" rx="36" ry="24"/>
+  <circle class="deco" cx="158" cy="72" r="15" style="fill:#94a3b8"/>
+  <circle cx="158" cy="72" r="7" style="fill:#0f172a;pointer-events:none"/>
+  <circle cx="154" cy="67" r="2.5" style="fill:#fff;pointer-events:none"/>
+  <path class="deco" d="M100 100 L108 122 L92 124Z"/>
+  <text class="caption" x="110" y="142" text-anchor="middle">نمای نزدیک چشم‌ها — رنگ فیروزه‌ای یعنی انتخاب‌شده</text>
+</svg>`;
+  }
+
   if(!state.main){
     /* overview: only main regions are clickable */
     return `
@@ -459,11 +485,12 @@ function renderBody(){
       if(!state.main){
         /* overview → pick a main region */
         if(!isMain) return;
-        state.main = isMain; state.sub = null;
+        state.main = isMain; state.sub = null; state.deep = false;
         if(state.main!=='torso') state.torsoView='front';
       } else if(el.dataset.part){
         /* zoom → pick the exact sub-part (elements of other mains are dimmed) */
         state.sub = el.dataset.part;
+        state.deep = SUB_DEEP.includes(state.sub); // auto close-up for supported subs
       }
       renderBody(); renderChrome();
     });
@@ -472,21 +499,26 @@ function renderBody(){
 }
 
 function renderChrome(){
-  /* breadcrumb */
+  /* breadcrumb (3 levels: کل بدن → ناحیه → نمای نزدیک) */
   const crumb = document.getElementById('crumb');
   if(!state.main){
     crumb.innerHTML = '<span style="font-size:12px;color:var(--muted)">مرحله ۱ از ۲ — انتخاب ناحیه اصلی</span>';
   } else {
     crumb.innerHTML = `
-      <button class="back" id="crumbBack">→ کل بدن</button>
+      <button class="back" id="crumbBack">${state.deep?'→ نمای قبلی':'→ کل بدن'}</button>
       <span class="here">${mainFa(state.main)}</span>
       ${state.sub?`<span class="sep">←</span><span class="here">${subFa(state.main,state.sub)}</span>`:''}
-      <span style="font-size:11px;color:var(--muted)">| مرحله ۲ از ۲ — انتخاب قسمت دقیق</span>`;
-    document.getElementById('crumbBack').onclick = ()=>{ state.main=null; state.sub=null; renderBody(); };
+      ${state.deep?'<span class="sep">←</span><span class="here">نمای نزدیک 🔍</span>':''}
+      <span style="font-size:11px;color:var(--muted)">| ${state.deep?'تایید انتخاب':'مرحله ۲ از ۲ — انتخاب قسمت دقیق'}</span>`;
+    document.getElementById('crumbBack').onclick = ()=>{
+      if(state.deep){ state.deep=false; }
+      else { state.main=null; state.sub=null; state.deep=false; }
+      renderBody();
+    };
   }
   /* front/back toggle — the whole figure switches between جلو and پشت */
   const tt = document.getElementById('torsoToggle');
-  tt.innerHTML = `<div class="mini-toggle">
+  tt.innerHTML = state.deep ? '' : `<div class="mini-toggle">
     <button id="tvF" class="${state.torsoView==='front'?'on':''}">نمای جلو</button>
     <button id="tvB" class="${state.torsoView==='back'?'on':''}">نمای پشت</button>
   </div>`;
@@ -612,7 +644,7 @@ $('b3').onclick=()=>go(1);
 
 /* step 4 */
 $('restart').onclick=()=>{
-  state.gender=null; state.age=null; state.main=null; state.sub=null; state.torsoView='front'; state.extras.clear();
+  state.gender=null; state.age=null; state.main=null; state.sub=null; state.deep=false; state.torsoView='front'; state.extras.clear();
   document.querySelectorAll('.gender').forEach(x=>x.classList.remove('sel'));
   $('n1').disabled=true; ageInput.value=''; ageTag(''); syncExtras();
   go(0);
